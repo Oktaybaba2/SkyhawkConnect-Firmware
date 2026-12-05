@@ -146,6 +146,10 @@ String jsonEscape(const String& s) {
   return out;
 }
 
+bool hasJsonKey(const String& obj, const String& key) {
+  return obj.indexOf("\"" + key + "\"") >= 0;
+}
+
 String extractJsonString(const String& obj, const String& key) {
   String pat = "\"" + key + "\"";
   int kpos = obj.indexOf(pat);
@@ -1081,6 +1085,16 @@ void runHeartbeat() {
   payload += "\"wifi_rssi\":" + String(WiFi.RSSI()) + ",";
   payload += "\"uptime_sec\":" + String(millis() / 1000UL) + ",";
   payload += "\"gpio_pin\":" + String(cfgRelayPin) + ",";
+  payload += "\"pulse_ms\":" + String(cfgPulseMs) + ",";
+  payload += "\"active_low\":" + String(cfgActiveLow ? "true" : "false") + ",";
+  payload += "\"wifi_ssid\":\"" + jsonEscape(cfgSsid) + "\",";
+  payload += "\"static_on\":" + String(cfgStaticOn ? "true" : "false") + ",";
+  payload += "\"static_ip\":\"" + jsonEscape(cfgStaticIp) + "\",";
+  payload += "\"gateway\":\"" + jsonEscape(cfgGateway) + "\",";
+  payload += "\"subnet\":\"" + jsonEscape(cfgSubnet) + "\",";
+  payload += "\"dns\":\"" + jsonEscape(cfgDns) + "\",";
+  payload += "\"has_web_pass\":" + String(cfgWebPass.length() > 0 ? "true" : "false") + ",";
+  payload += "\"wol_count\":" + String(savedDeviceCount) + ",";
   payload += "\"fw_version\":\"" + String(FW_VERSION) + "\"";
   payload += "}";
 
@@ -1097,17 +1111,87 @@ void runHeartbeat() {
     if (wolArr.length() > 0) processPendingWol(wolArr);
     if (relayArr.length() > 0) processPendingRelay(relayArr);
 
+    bool needReboot = false;
+    String syncObj = extractJsonObject(resp, "pending_sync");
+    String remoteCfg = syncObj.length() > 2 ? extractJsonObject(syncObj, "esp32_config") : "";
+    if (remoteCfg.length() > 4) {
+      bool cfgChanged = false;
+      if (hasJsonKey(remoteCfg, "device_name")) {
+        String v = extractJsonString(remoteCfg, "device_name"); v.trim();
+        if (v.length() > 0) { cfgName = v; cfgChanged = true; }
+      }
+      if (hasJsonKey(remoteCfg, "relay_pin")) {
+        cfgRelayPin = constrain((int)extractJsonInt(remoteCfg, "relay_pin", cfgRelayPin), 0, 48);
+        setRelayActive(cfgRelayPin, false);
+        cfgChanged = true;
+      }
+      if (hasJsonKey(remoteCfg, "pulse_ms")) {
+        cfgPulseMs = constrain((int)extractJsonInt(remoteCfg, "pulse_ms", cfgPulseMs), 150, 8000);
+        cfgChanged = true;
+      }
+      if (hasJsonKey(remoteCfg, "active_low")) {
+        cfgActiveLow = extractJsonBool(remoteCfg, "active_low", cfgActiveLow);
+        setRelayActive(cfgRelayPin, false);
+        cfgChanged = true;
+      }
+      if (hasJsonKey(remoteCfg, "wifi_ssid")) {
+        String ns = extractJsonString(remoteCfg, "wifi_ssid"); ns.trim();
+        if (ns.length() > 0 && ns != cfgSsid) { cfgSsid = ns; cfgChanged = true; needReboot = true; }
+      }
+      if (hasJsonKey(remoteCfg, "wifi_pass")) {
+        String np = extractJsonString(remoteCfg, "wifi_pass");
+        if (np.length() > 0) { cfgPass = np; cfgChanged = true; needReboot = true; }
+      }
+      if (hasJsonKey(remoteCfg, "static_on")) {
+        bool son = extractJsonBool(remoteCfg, "static_on", cfgStaticOn);
+        if (son != cfgStaticOn) { cfgStaticOn = son; cfgChanged = true; needReboot = true; }
+      }
+      if (hasJsonKey(remoteCfg, "static_ip")) {
+        String sip = extractJsonString(remoteCfg, "static_ip"); sip.trim();
+        if (sip != cfgStaticIp) { cfgStaticIp = sip; cfgChanged = true; needReboot = true; }
+      }
+      if (hasJsonKey(remoteCfg, "gateway")) {
+        String sgw = extractJsonString(remoteCfg, "gateway"); sgw.trim();
+        if (sgw != cfgGateway) { cfgGateway = sgw; cfgChanged = true; needReboot = true; }
+      }
+      if (hasJsonKey(remoteCfg, "subnet")) {
+        String ssub = extractJsonString(remoteCfg, "subnet"); ssub.trim();
+        if (ssub.length() > 0 && ssub != cfgSubnet) { cfgSubnet = ssub; cfgChanged = true; needReboot = true; }
+      }
+      if (hasJsonKey(remoteCfg, "dns")) {
+        String sd = extractJsonString(remoteCfg, "dns"); sd.trim();
+        if (sd.length() > 0 && sd != cfgDns) { cfgDns = sd; cfgChanged = true; needReboot = true; }
+      }
+      if (extractJsonBool(remoteCfg, "clear_web_pass", false)) {
+        cfgWebPass = "";
+        cfgChanged = true;
+      } else if (hasJsonKey(remoteCfg, "web_pass")) {
+        String wp = extractJsonString(remoteCfg, "web_pass");
+        if (wp.length() > 0) { cfgWebPass = wp; cfgChanged = true; }
+      }
+      if (extractJsonBool(remoteCfg, "reboot", false)) needReboot = true;
+      if (cfgChanged) {
+        saveCoreConfig();
+        Serial.println("[Admin Remote Sync] Yeni ESP32 ayarlari NVS'ye kaydedildi!");
+      }
+    }
+
     String otaObj = extractJsonObject(resp, "ota_update");
-    if (otaObj.length() > 10 && extractJsonBool(otaObj, "mandatory", false)) {
+    bool otaForce = extractJsonBool(otaObj, "force", false);
+    if (otaObj.length() > 10 && (otaForce || extractJsonBool(otaObj, "mandatory", false))) {
       String dlUrl = extractJsonString(otaObj, "download_url");
       String latestV = extractJsonString(otaObj, "latest_version");
-      if (dlUrl.startsWith("https://") && latestV.length() > 0 && latestV != String(FW_VERSION)) {
+      if (dlUrl.startsWith("https://") && (otaForce || (latestV.length() > 0 && latestV != String(FW_VERSION)))) {
         String msg;
         if (performOtaFromUrl(dlUrl, msg)) {
           delay(800);
           ESP.restart();
         }
       }
+    }
+    if (needReboot) {
+      delay(600);
+      ESP.restart();
     }
   } else {
     lastCloudMsg = "⚠️ Bulut erişimi bekliyor (Yerel ağ WoL aktif)";
