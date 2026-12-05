@@ -56,7 +56,7 @@
 #endif
 
 static const char* DEFAULT_API_BASE = "https://skyhawk-connect-api.vercel.app";
-static const char* FW_VERSION       = "1.0.0.0";
+static const char* FW_VERSION       = "1.0.0.1";
 static const int   MAX_SAVED_DEVS   = 10;
 
 // Kalici NVS Yapilandirma
@@ -1316,7 +1316,7 @@ void loop() {
   bool netReady = true;
 #endif
 
-  if (netReady && (lastHbMs == 0 || millis() - lastHbMs >= 4000)) {
+  if (netReady && (lastHbMs == 0 || millis() - lastHbMs >= 60000)) {
     lastHbMs = millis();
     runHeartbeat();
   }
