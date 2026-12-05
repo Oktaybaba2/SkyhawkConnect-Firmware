@@ -12,7 +12,7 @@
  *
  * Ozellikler:
  *   - Harici kutuphane gerektirmez (ESP32 Arduino Core yerlesik kutuphaneleri).
- *   - Hem AP Kurulum ("Skyhawk-Bridge-Setup" -> 192.168.4.1) hem 7/24 Yerel Ag
+ *   - Hem AP Kurulum ("Skyhawk-Bridge" -> 192.168.4.1) hem 7/24 Yerel Ag
  *     Web Paneli (http://192.168.x.x ve http://skyhawk-bridge.local).
  *   - Wi-Fi & Statik IP, Panel Sifresi, Kayitli 10 Cihaz (NVS kalici),
  *     Yerel Ag Skyhawk PC tarayici (/api/lan_identity), WoL ve GPIO Role kontrolu.
@@ -952,13 +952,26 @@ void setupWebRoutes() {
 
 void startCaptiveSetupPortal() {
   apSetupMode = true;
+  WiFi.persistent(false);
+  WiFi.disconnect(true, true);
+  delay(80);
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP("Skyhawk-Bridge-Setup");
-  IPAddress apIp = WiFi.softAPIP();
-  dnsServer.start(53, "*", apIp);
+  WiFi.setSleep(false);
+#if CONFIG_IDF_TARGET_ESP32C3
+  // ESP32-C3 Super Mini seramik anten / LDO parazitini onlemek icin optimize TX gucu
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+#endif
+  IPAddress apIp(192, 168, 4, 1);
+  IPAddress apMask(255, 255, 255, 0);
+  WiFi.softAPConfig(apIp, apIp, apMask);
+  bool apOk = WiFi.softAP("Skyhawk-Bridge", nullptr, 6, 0, 4);
+  delay(150);
+  IPAddress activeIp = WiFi.softAPIP();
+  dnsServer.start(53, "*", activeIp);
   setupWebRoutes();
   webServer.begin();
-  Serial.printf("[Setup Portal] Wi-Fi: Skyhawk-Bridge-Setup -> http://%s\n", apIp.toString().c_str());
+  Serial.printf("[Setup Portal] apOk=%d tx=%d Wi-Fi: %s -> http://%s\n",
+                apOk ? 1 : 0, (int)WiFi.getTxPower(), WiFi.softAPSSID().c_str(), activeIp.toString().c_str());
 }
 
 // -------------------------------------------------------------------------
@@ -1140,10 +1153,13 @@ void setup() {
     startCaptiveSetupPortal();
     return;
   }
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false); // ESP32-C3 Super Mini Wi-Fi kopmalarini onler!
+#if CONFIG_IDF_TARGET_ESP32C3
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);
+#endif
   WiFi.setAutoReconnect(true);
-  WiFi.persistent(false);
   if (cfgStaticOn && cfgStaticIp.length() >= 7) {
     IPAddress sip, sgw, ssub, sdns;
     if (sip.fromString(cfgStaticIp) && sgw.fromString(cfgGateway) && ssub.fromString(cfgSubnet)) {
