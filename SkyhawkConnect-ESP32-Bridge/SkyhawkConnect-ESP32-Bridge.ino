@@ -20,6 +20,9 @@
  */
 
 #define USE_WT32_ETH01 0
+#ifndef USE_OLED_042
+#define USE_OLED_042 0
+#endif
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -30,6 +33,10 @@
 #include <Preferences.h>
 #include <ESPmDNS.h>
 #include <Update.h>
+#if USE_OLED_042
+#include <Wire.h>
+#include <U8g2lib.h>
+#endif
 
 #if USE_WT32_ETH01
   #define ETH_CLK_MODE ETH_CLOCK_GPIO0_IN
@@ -42,7 +49,13 @@
 #endif
 
 #if CONFIG_IDF_TARGET_ESP32C3
-  #define BOARD_TAG            "esp32c3"
+  #if USE_OLED_042
+    #define BOARD_TAG          "esp32c3_oled"
+    #define OLED_SDA_PIN       5
+    #define OLED_SCL_PIN       6
+  #else
+    #define BOARD_TAG          "esp32c3"
+  #endif
   #define BOOT_BTN_PIN         9
   #define STATUS_LED_PIN       8
   #define STATUS_LED_ACTIVE_LO 1
@@ -98,7 +111,193 @@ unsigned long lastHbMs      = 0;
 unsigned long lastBlinkMs   = 0;
 bool          ledState      = false;
 unsigned long bootHoldStart = 0;
+bool          bootPortalTriggered = false;
+bool          bootHardResetDone   = false;
 volatile bool otaInProgress = false;
+unsigned long wolTriggerCount = 0;
+
+#if USE_OLED_042
+U8G2_SSD1306_72X40_ER_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE, OLED_SCL_PIN, OLED_SDA_PIN);
+bool          oledReady        = false;
+bool          oledAsleep       = false;
+int           oledPage         = 0;
+unsigned long oledLastSwapMs   = 0;
+unsigned long oledLastWakeMs   = 0;
+unsigned long oledLastDrawMs   = 0;
+unsigned long oledEventUntilMs = 0;
+String        oledEvtTitle     = "";
+String        oledEvtLine1     = "";
+String        oledEvtLine2     = "";
+int           oledOtaPct       = -1;
+
+String fitOled(String s, int maxChars = 12) {
+  s.replace("ı", "i"); s.replace("İ", "I");
+  s.replace("ğ", "g"); s.replace("Ğ", "G");
+  s.replace("ü", "u"); s.replace("Ü", "U");
+  s.replace("ş", "s"); s.replace("Ş", "S");
+  s.replace("ö", "o"); s.replace("Ö", "O");
+  s.replace("ç", "c"); s.replace("Ç", "C");
+  if ((int)s.length() > maxChars) return s.substring(0, maxChars);
+  return s;
+}
+
+void oledWake() {
+  if (!oledReady) return;
+  oledLastWakeMs = millis();
+  if (oledAsleep) {
+    oledAsleep = false;
+    u8g2.setPowerSave(0);
+  }
+}
+
+void oledNotifyEvent(const String& title, const String& l1, const String& l2, unsigned long holdMs = 4000) {
+  if (!oledReady) return;
+  oledWake();
+  oledEvtTitle = fitOled(title, 12);
+  oledEvtLine1 = fitOled(l1, 13);
+  oledEvtLine2 = fitOled(l2, 13);
+  oledEventUntilMs = millis() + holdMs;
+  oledLastDrawMs = 0;
+}
+
+void oledDrawSignalBars(int x, int y, int rssi) {
+  int bars = 0;
+  if (rssi > -58) bars = 4;
+  else if (rssi > -68) bars = 3;
+  else if (rssi > -78) bars = 2;
+  else if (rssi > -92) bars = 1;
+  for (int i = 0; i < 4; i++) {
+    int h = (i + 1) * 2;
+    if (i < bars) u8g2.drawBox(x + i * 3, y + (8 - h), 2, h);
+    else u8g2.drawPixel(x + i * 3, y + 7);
+  }
+}
+
+void oledRenderImmediate(const String& t, const String& l1, const String& l2, int progPct = -1) {
+  if (!oledReady) return;
+  oledWake();
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_6x10_tf);
+  u8g2.drawStr(0, 9, fitOled(t, 12).c_str());
+  u8g2.drawHLine(0, 11, 72);
+  u8g2.drawStr(0, 22, fitOled(l1, 12).c_str());
+  if (progPct >= 0) {
+    u8g2.drawFrame(0, 27, 72, 10);
+    int w = constrain((progPct * 68) / 100, 0, 68);
+    if (w > 0) u8g2.drawBox(2, 29, w, 6);
+  } else {
+    u8g2.drawStr(0, 35, fitOled(l2, 12).c_str());
+  }
+  u8g2.sendBuffer();
+}
+
+void initOled() {
+  Wire.begin(OLED_SDA_PIN, OLED_SCL_PIN);
+  Wire.beginTransmission(0x3C);
+  if (Wire.endTransmission() != 0) {
+    oledReady = false;
+    Serial.println("[OLED] 0x3C ekran bulunamadi, ekransiz devam ediliyor.");
+    return;
+  }
+  u8g2.begin();
+  u8g2.setContrast(175);
+  u8g2.setBusClock(400000);
+  oledReady = true;
+  oledAsleep = false;
+  oledLastWakeMs = millis();
+  oledRenderImmediate("SKYHAWK", "ESP32-C3", String("v") + FW_VERSION);
+  delay(900);
+  Serial.println("[OLED] 0.42 72x40 OLED aktif (GPIO5/6).");
+}
+
+void updateOled() {
+  if (!oledReady) return;
+  unsigned long now = millis();
+
+  // Hold gesture countdown overlay (3s..10s -> Factory Reset countdown)
+  if (bootHoldStart > 0 && !bootHardResetDone) {
+    unsigned long held = now - bootHoldStart;
+    if (held >= 3000) {
+      int rem = max(0, (int)((10000 - held + 999) / 1000));
+      int pct = constrain((int)((held * 100UL) / 10000UL), 0, 100);
+      if (now - oledLastDrawMs >= 180) {
+        oledLastDrawMs = now;
+        oledRenderImmediate("FABRIKA AYAR", "Kaldi: " + String(rem) + "sn", "", pct);
+      }
+      return;
+    }
+  }
+
+  // Auto-sleep after 3 minutes idle (unless AP setup or OTA or active event) to prevent OLED burn-in
+  if (!apSetupMode && !otaInProgress && oledEventUntilMs < now && (now - oledLastWakeMs >= 180000UL)) {
+    if (!oledAsleep) {
+      oledAsleep = true;
+      u8g2.setPowerSave(1);
+    }
+    return;
+  }
+
+  if (now - oledLastDrawMs < 500) return;
+  oledLastDrawMs = now;
+
+  // Priority event screen
+  if (oledEventUntilMs > now && oledEvtTitle.length() > 0) {
+    oledRenderImmediate(oledEvtTitle, oledEvtLine1, oledEvtLine2, oledOtaPct);
+    return;
+  }
+  oledOtaPct = -1;
+
+  if (apSetupMode) {
+    oledRenderImmediate("KURULUM MOD", "Skyhawk-Brdg", "192.168.4.1");
+    return;
+  }
+
+  if (now - oledLastSwapMs >= 4500) {
+    oledLastSwapMs = now;
+    oledPage = (oledPage + 1) % 3;
+  }
+
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_6x10_tf);
+  if (oledPage == 0) {
+    u8g2.drawStr(0, 9, cloudOk ? "BULUT OK" : "BEKLIYOR");
+    oledDrawSignalBars(58, 1, WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : -100);
+    u8g2.drawHLine(0, 12, 72);
+    String idStr = cfgDeviceId.length() >= 5 ? cfgDeviceId : "ID BEKLENIY";
+    u8g2.drawStr(0, 24, fitOled(idStr, 12).c_str());
+    long nextSec = max(0L, (long)((60000L - (long)(now - lastHbMs)) / 1000L));
+    String sub = WiFi.status() == WL_CONNECTED
+      ? (String(WiFi.RSSI()) + "dBm " + String(nextSec) + "s")
+      : "WiFi Yok";
+    u8g2.drawStr(0, 37, fitOled(sub, 12).c_str());
+  } else if (oledPage == 1) {
+    u8g2.drawStr(0, 9, "YEREL AG IP");
+    u8g2.drawHLine(0, 12, 72);
+    String ip = getCurrentLocalIp();
+    if (ip.length() == 0) ip = "Baglaniyor";
+    u8g2.setFont(u8g2_font_5x7_tf);
+    u8g2.drawStr(0, 24, fitOled(ip, 14).c_str());
+    u8g2.setFont(u8g2_font_6x10_tf);
+    u8g2.drawStr(0, 37, fitOled(String("v") + FW_VERSION, 12).c_str());
+  } else {
+    u8g2.drawStr(0, 9, "KOPRU OZET");
+    u8g2.drawHLine(0, 12, 72);
+    u8g2.drawStr(0, 24, fitOled("PC:" + String(savedDeviceCount) + " WOL:" + String(wolTriggerCount), 12).c_str());
+    unsigned long upSec = now / 1000UL;
+    unsigned long hrs = upSec / 3600UL;
+    unsigned long mins = (upSec % 3600UL) / 60UL;
+    String upTxt = hrs >= 24 ? ("UP:" + String(hrs / 24) + "g " + String(hrs % 24) + "s") : ("UP:" + String(hrs) + "s " + String(mins) + "d");
+    u8g2.drawStr(0, 37, fitOled(upTxt, 12).c_str());
+  }
+  u8g2.sendBuffer();
+}
+#else
+inline void oledWake() {}
+inline void oledNotifyEvent(const String&, const String&, const String&, unsigned long = 4000) {}
+inline void oledRenderImmediate(const String&, const String&, const String&, int = -1) {}
+inline void initOled() {}
+inline void updateOled() {}
+#endif
 
 // -------------------------------------------------------------------------
 // Donanim LED, Role & JSON Yardimcilari
@@ -121,6 +320,10 @@ void triggerHardwarePowerButton(int pin, unsigned long durationMs) {
   if (durationMs < 150) durationMs = 150;
   if (durationMs > 8000) durationMs = 8000;
   Serial.printf("[Relay] GPIO %d tetikleniyor (%lu ms)...\n", pin, durationMs);
+  oledNotifyEvent("GUC TETIK!", "GPIO " + String(pin), String(durationMs) + " ms", 4000);
+#if USE_OLED_042
+  oledRenderImmediate("GUC TETIK!", "GPIO " + String(pin), String(durationMs) + " ms");
+#endif
   setRelayActive(pin, true);
   unsigned long start = millis();
   while (millis() - start < durationMs) {
@@ -439,6 +642,19 @@ bool performOtaFromUrl(const String& binUrl, String& outMsg) {
   }
   otaInProgress = true;
   Serial.println("[OTA] Indirme basliyor: " + binUrl);
+#if USE_OLED_042
+  oledWake();
+  oledOtaPct = 0;
+  oledRenderImmediate("OTA INDIR", "Baglaniyor", "", 0);
+  Update.onProgress([](size_t cur, size_t tot) {
+    static unsigned long lastOtaDraw = 0;
+    if (tot > 0 && millis() - lastOtaDraw >= 300) {
+      lastOtaDraw = millis();
+      int pct = constrain((int)((cur * 100UL) / tot), 0, 100);
+      oledRenderImmediate("OTA YUKLEME", "Ilerleme: %" + String(pct), "", pct);
+    }
+  });
+#endif
 
   WiFiClientSecure client;
   client.setInsecure();
@@ -956,6 +1172,7 @@ void setupWebRoutes() {
 
 void startCaptiveSetupPortal() {
   apSetupMode = true;
+  oledNotifyEvent("KURULUM MOD", "Skyhawk-Brdg", "192.168.4.1", 60000);
   WiFi.persistent(false);
   WiFi.disconnect(true, true);
   delay(80);
@@ -1017,6 +1234,11 @@ void processPendingWol(const String& arrBody) {
     if (jobId.length() > 0 && mac.length() >= 11) {
       String targetsJson = "[]";
       bool ok = sendWolMagicPacket(mac, bcast, port, targetsJson);
+      if (ok) {
+        wolTriggerCount++;
+        String shortMac = mac.length() >= 8 ? mac.substring(mac.length() - 8) : mac;
+        oledNotifyEvent("WOL ATILDI!", shortMac, bcast.length() >= 7 ? bcast : "LAN Yayin", 4500);
+      }
       if (!firstAck) ackResults += ",";
       ackResults += "{\"job_id\":\"" + jsonEscape(jobId) + "\",\"success\":" + String(ok ? "true" : "false")
                   + ",\"targets\":" + targetsJson + ",\"error\":\"" + String(ok ? "" : "Magic Packet gonderilemedi") + "\"}";
@@ -1224,6 +1446,7 @@ void setup() {
   setRelayActive(cfgRelayPin, false); // Boot sirasinda role kesinlikle pasif baslar!
   setStatusLed(false);
   pinMode(BOOT_BTN_PIN, INPUT_PULLUP);
+  initOled();
 
   Serial.printf("\n=== SkyhawkConnect Bridge v%s (%s) ===\n", FW_VERSION, BOARD_TAG);
 
@@ -1257,6 +1480,7 @@ void setup() {
   while (WiFi.status() != WL_CONNECTED && millis() - waitStart < 15000) {
     delay(250);
     Serial.print(".");
+    oledRenderImmediate("Wi-Fi...", cfgSsid, String((millis() - waitStart) / 1000) + " sn");
   }
   Serial.println();
   if (WiFi.status() == WL_CONNECTED) {
@@ -1273,25 +1497,83 @@ void setup() {
 #endif
 }
 
+void performFactoryHardReset() {
+  Serial.println("[HardReset] 10 sn BOOT basili — Tum NVS fabrika ayarlarina sifirlaniyor!");
+  setRelayActive(cfgRelayPin, false);
+  prefs.begin("skyhawk", false);
+  prefs.clear();
+  prefs.end();
+  prefs.begin("skydev", false);
+  prefs.clear();
+  prefs.end();
+  oledRenderImmediate("SIFIRLANDI!", "Fabrika Ayar", "Baslatiliyor");
+  for (int i = 0; i < 6; i++) {
+    setStatusLed((i % 2) == 0);
+    delay(120);
+  }
+  setStatusLed(false);
+  delay(250);
+  ESP.restart();
+}
+
 void loop() {
-  // BOOT tusuna (C3 Super Mini: GPIO 9, klasik ESP32: GPIO 0) 3 sn basinca kurulum portalini ac + panel sifresini sifirla
+  // BOOT tusu (C3 Super Mini: GPIO 9, klasik ESP32: GPIO 0):
+  //   - Kisa basis (<1.5sn): OLED ekrani uyandir + sayfa degistir
+  //   - 3 sn basili tutma  : Wi-Fi/ID koruyarak Kurulum Portalini ac + Web Panel sifresini kaldir
+  //   - 10 sn basili tutma : Modem tarzi HARD RESET (Tum NVS ayar/Wi-Fi/ID/cihazlari sifirlar)
   if (digitalRead(BOOT_BTN_PIN) == LOW) {
-    if (bootHoldStart == 0) bootHoldStart = millis();
-    else if (!apSetupMode && millis() - bootHoldStart >= 3000) {
-      Serial.println("[Setup] BOOT 3 sn basildi — Kurulum Portali aciliyor...");
-      cfgWebPass = "";
-      saveCoreConfig();
-      startCaptiveSetupPortal();
+    if (bootHoldStart == 0) {
+      bootHoldStart = millis();
+      bootPortalTriggered = false;
+      bootHardResetDone = false;
+      oledWake();
+    } else {
+      unsigned long held = millis() - bootHoldStart;
+      if (!bootPortalTriggered && held >= 3000) {
+        bootPortalTriggered = true;
+        if (!apSetupMode) {
+          Serial.println("[Setup] BOOT 3 sn basildi — Kurulum Portali aciliyor (Devam ederseniz 10 sn'de Hard Reset)...");
+          cfgWebPass = "";
+          saveCoreConfig();
+          startCaptiveSetupPortal();
+        }
+      }
+      if (held >= 3000 && held < 10000) {
+        setStatusLed(((millis() / 80) % 2) == 0);
+      }
+      if (!bootHardResetDone && held >= 10000) {
+        bootHardResetDone = true;
+        performFactoryHardReset();
+      }
     }
   } else {
-    bootHoldStart = 0;
+    if (bootHoldStart > 0) {
+      unsigned long held = millis() - bootHoldStart;
+      if (held >= 50 && held < 1500) {
+        #if USE_OLED_042
+        if (oledReady) {
+          if (oledAsleep) {
+            oledWake();
+          } else {
+            oledPage = (oledPage + 1) % 3;
+            oledLastSwapMs = millis();
+            oledLastDrawMs = 0;
+          }
+        }
+        #endif
+      }
+      bootHoldStart = 0;
+      bootPortalTriggered = false;
+    }
   }
+
+  updateOled();
 
   if (apSetupMode) dnsServer.processNextRequest();
   webServer.handleClient();
 
   if (apSetupMode) {
-    if (millis() - lastBlinkMs >= 250) {
+    if (bootHoldStart == 0 && millis() - lastBlinkMs >= 250) {
       lastBlinkMs = millis();
       ledState = !ledState;
       setStatusLed(ledState);
