@@ -1,0 +1,7 @@
+SkyhawkConnect Enterprise Pro v1.0.0.0 — Sürüm Değişiklik Notları
+
+• Masaüstü & Mobil: Denetim/Güvenlik logları tamamen Türkçe ve anlaşılır olay açıklamalarına dönüştürüldü.
+• Mobil: Hesaptan çıkış yapınca eski hesap kalıntıları (favoriler, trust anahtarları, lisans, QR önbelleği) tamamen temizlenir; taşan modal ve oturum pencereleri düzeltildi.
+• Masaüstü: Sabit sağ üst 'Bağlantıyı Kes' butonu, Esc onay penceresi ve kopma koruması (reconnect_token, 15sn kare / 45sn canlılık toleransı).
+• ESP32 Köprü (OLED & OLED'siz & DevKit): Çevrimdışı gömülü jsQR kamera/galeri QR okuyucu, ayrılmış kamera/galeri seçimi ve USB FullFlash desteği.
+• Admin Panel: Lisans kodu düzenleme, müşteri e-postasına göre toplu cihaz çıkarma/aktarma, changelog.txt entegrasyonu ve tek tıkla tam deploy.
