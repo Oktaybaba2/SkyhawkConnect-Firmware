@@ -1,5 +1,6 @@
 SkyhawkConnect Enterprise Pro v1.0.0.0 — Sürüm Değişiklik Notları
 
+• Masaüstü & Mobil Akıcılık / Kurumsal Bağlantı İyileştirmesi: Sliding-window kare boru hattı (ACK bekleme kilidi kaldırıldı), otomatik H.264 GPU/x264 akışı (+ otomatik Dirty-Tile yedeklemesi), mobil eski-kare atlama kuyruğu, kurumsal ağlarda `public_probe_failed` kaynaklı 429 tünel kopma döngüsü koruması ve 7/24 Windows Hizmeti (`--service` 1053 başlangıç hatası) kesin olarak düzeltildi.
 • Masaüstü & Mobil: Denetim/Güvenlik logları tamamen Türkçe ve anlaşılır olay açıklamalarına dönüştürüldü.
 • Mobil: Hesaptan çıkış yapınca eski hesap kalıntıları (favoriler, trust anahtarları, lisans, QR önbelleği) tamamen temizlenir; taşan modal ve oturum pencereleri düzeltildi.
 • Masaüstü: Sabit sağ üst 'Bağlantıyı Kes' butonu, Esc onay penceresi ve kopma koruması (reconnect_token, 15sn kare / 45sn canlılık toleransı).
