@@ -1,6 +1,6 @@
 SkyhawkConnect Enterprise Pro v1.0.0.0 — Sürüm Değişiklik Notları
 
-• Admin Panel (Merkezi PC Yönetimi): Her PC için uzaktan Cloudflare Named Tunnel atama & kullanıcı değişikliğine karşı kilitleme (`tunnel_locked`) ve çift taraflı otomatik kriptografik Beyaz Liste / Güvenilir Cihaz eşleştirme eklendi.
+• Admin Panel (Merkezi PC Yönetimi): Her PC için uzaktan Cloudflare Named Tunnel veya Doğrudan Statik IP (`http://IP:PORT` — Cloudflare Kapalı) modu atama, kullanıcı değişikliğine karşı kilitleme (`tunnel_locked`), çift taraflı otomatik Beyaz Liste eşleştirme ve mevcut heartbeat üzerinden sıfır ek kotalı PC sıcaklık/yük telemetrisi (`CPU/GPU/SSD °C`) eklendi.
 • Masaüstü & Mobil Akıcılık / Kurumsal Bağlantı İyileştirmesi: Aynı ofis/LAN ağındaki PC'ler arasında doğrudan `1–2 ms` yerel bağlantı (`lan_direct`, domain veya tünel yükü olmadan), sliding-window kare boru hattı (ACK bekleme kilidi kaldırıldı), otomatik H.264 GPU/x264 akışı (+ otomatik Dirty-Tile yedeklemesi), mobil eski-kare atlama kuyruğu, kurumsal ağlarda `public_probe_failed` kaynaklı 429 tünel kopma döngüsü koruması ve 7/24 Windows Hizmeti (`--service` 1053 başlangıç hatası) kesin olarak düzeltildi.
 • Masaüstü & Mobil: Denetim/Güvenlik logları tamamen Türkçe ve anlaşılır olay açıklamalarına dönüştürüldü.
 • Mobil: Hesaptan çıkış yapınca eski hesap kalıntıları (favoriler, trust anahtarları, lisans, QR önbelleği) tamamen temizlenir; taşan modal ve oturum pencereleri düzeltildi.
