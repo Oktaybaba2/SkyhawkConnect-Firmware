@@ -1,9 +1,8 @@
-SkyhawkConnect Enterprise Pro v1.0.0.0 — Sürüm Değişiklik Notları
+SkyhawkConnect Enterprise Pro v1.0.0.1 — Zorunlu Kararlı Sürüm Notları
 
-• Admin Panel (Merkezi PC Yönetimi): Her PC için uzaktan Cloudflare Named Tunnel veya Doğrudan Statik IP (`http://IP:PORT` — Cloudflare Kapalı) modu atama, kullanıcı değişikliğine karşı kilitleme (`tunnel_locked`), çift taraflı otomatik Beyaz Liste eşleştirme ve mevcut heartbeat üzerinden sıfır ek kotalı PC sıcaklık/yük telemetrisi (`CPU/GPU/SSD °C`) eklendi.
-• Masaüstü & Mobil Akıcılık / Kurumsal Bağlantı İyileştirmesi: Aynı ofis/LAN ağındaki PC'ler arasında doğrudan `1–2 ms` yerel bağlantı (`lan_direct`, domain veya tünel yükü olmadan), sliding-window kare boru hattı (ACK bekleme kilidi kaldırıldı), dinamik SPS profilli H.264 GPU/x264 akışı + anlık Dirty-Tile otomatik geçişi (mobilde ilk karede takılma ve ses olup görüntü gelmeme sorunu çözüldü), mobil eski-kare atlama kuyruğu, kurumsal ağlarda `public_probe_failed` kaynaklı 429 tünel kopma döngüsü koruması ve 7/24 Windows Hizmeti (`--service` 1053 başlangıç hatası) kesin olarak düzeltildi.
-• Masaüstü & Mobil: Denetim/Güvenlik logları tamamen Türkçe ve anlaşılır olay açıklamalarına dönüştürüldü.
-• Mobil: Hesaptan çıkış yapınca eski hesap kalıntıları (favoriler, trust anahtarları, lisans, QR önbelleği) tamamen temizlenir; taşan modal ve oturum pencereleri düzeltildi.
-• Masaüstü: Sabit sağ üst 'Bağlantıyı Kes' butonu, Esc onay penceresi ve kopma koruması (reconnect_token, 15sn kare / 45sn canlılık toleransı).
-• ESP32 Köprü (OLED & OLED'siz & DevKit): 0.42" OLED ekran 7/24 sürekli açık kalacak şekilde güncellendi; ESP32 dahili işlemci sıcaklığı (°C) OLED, yerel web paneli ve Admin Panel telemetrisine eklendi; çevrimdışı gömülü jsQR kamera/galeri QR okuyucu, ayrılmış kamera/galeri seçimi ve USB FullFlash desteği.
-• Admin Panel: Lisans kodu düzenleme, müşteri e-postasına göre toplu cihaz çıkarma/aktarma, changelog.txt entegrasyonu ve tek tıkla tam deploy.
+• Masaüstü Sağ Alt Kontrol HUD'u (Yenilendi): GDI+ vektör ikonlu, net Türkçe yazılı modern oturum kontrol kartı; bağlı misafirin Fare, Klavye, Dosya, Pano ve Ses izinlerini canlı açıp kapatma, tek tıkla "Müdahaleyi Kes" (Sadece İzle) ve "Bağlantıyı Kes" desteği eklendi.
+• Tünel & Açılış Kararlılığı: Yavaş bilgisayarlarda soğuk başlangıç `Port 8765` bekleme hatası giderildi; Cloudflare Quick Tunnel `NXDOMAIN` DNS gecikmesi algılama, sahte `429` bekleme filtresi düzeltmesi ve çevrimdışı kalan cihazların otomatik onarımı eklendi.
+• Kurumsal Lisans & Oturum Kalıcılığı: Donanım parmak izi V1→V2 otomatik veritabanı geçişi, `hwid_anchor.dat` koruması ve 180 günlük kayan token yenileme ile durduk yere lisans düşmesi / oturum atması tamamen engellendi.
+• Android Mobil APK (v1.0.0.1): Aynı Wi-Fi ağında Cloudflare beklemeden 0 ms otomatik LAN yedekli bağlanma, masaüstü HUD üzerinden kesilen/değiştirilen yetkilerin telefonda anlık uygulanması ve tek tıkla temiz oturum sonlandırma.
+• ESP32 Köprü Firmware (Super Mini, 0.42" OLED & DevKit v1.0.0.1): 7/24 kesintisiz OLED ekran, ESP32 dahili işlemci sıcaklığı (°C) telemetrisi, gömülü offline QR tarayıcı, WoL köprü kararlılığı ve USB FullFlash desteği.
+• Admin Paneli: Tek tıkla Hızlı Bağlan (`🖥️ Bağlan` / `🌐 Web`) ve tüm platformlara (`PC + Mobil + Tüm ESP32 + FullFlash`) tek tuşla zorunlu sürüm yayınlama.
