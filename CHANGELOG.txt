@@ -1,6 +1,6 @@
-SkyhawkConnect Enterprise Pro v1.0.0.1 — Anlık VDS Senkronizasyon & 4K Bant Genişliği Koruması
+SkyhawkConnect Enterprise Pro v1.0.0.0 — Kurumsal VDS, Anlık Senkronizasyon & 4K Koruma Sürümü
 
-• Gerçek Zamanlı Durum & Komut Akışı (3–5 sn): VDS sunucusuna geçiş sonrası PC heartbeat süresi 60 sn'den 5 sn'ye, ESP32 Köprü heartbeat süresi 60 sn'den 3 sn'ye düşürüldü; çevrimiçi düşme algılaması 20 sn'ye indirildi.
+• Gerçek Zamanlı Durum & Komut Akışı (3–5 sn): Özel VDS sunucusuyla PC heartbeat 5 sn, ESP32 Köprü heartbeat 3 sn, çevrimiçi düşme algılaması 20 sn olarak optimize edildi.
 • E-posta OTP Doğrulama & Hesap Kurtarma: Masaüstü, Mobil ve skyhawkconnect.oktaybedel.com portalına 6 haneli e-posta doğrulama kodu (OTP) ve şifre sıfırlama eklendi.
 • 4K Çoklu Kullanıcı Bant Genişliği Koruması: Varsayılan WAN modlarında 4K/5K monitörler akışı otomatik 2560px (2K) ile dengeler; Kristal Ultra HD modunda 1:1 native 4K korunur.
 • Web & Relay İyileştirmeleri: relay.oktaybedel.com tarayıcı bağlantısında kayıtlı sahip adıyla otomatik bağlantı ve akış geri basıncı koruması eklendi.
