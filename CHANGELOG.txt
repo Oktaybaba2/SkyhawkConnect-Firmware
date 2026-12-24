@@ -1,8 +1,6 @@
-SkyhawkConnect Enterprise Pro v1.0.0.1 — Zorunlu Kararlı Sürüm Notları
+SkyhawkConnect Enterprise Pro v1.0.0.0 — Kurumsal VDS & Skyhawk Relay Sürümü
 
-• Masaüstü Sağ Alt Kontrol HUD'u (Yenilendi): GDI+ vektör ikonlu, net Türkçe yazılı modern oturum kontrol kartı; bağlı misafirin Fare, Klavye, Dosya, Pano ve Ses izinlerini canlı açıp kapatma, tek tıkla "Müdahaleyi Kes" (Sadece İzle) ve "Bağlantıyı Kes" desteği eklendi.
-• Tünel & Açılış Kararlılığı: Yavaş bilgisayarlarda soğuk başlangıç `Port 8765` bekleme hatası giderildi; Cloudflare Quick Tunnel `NXDOMAIN` DNS gecikmesi algılama, sahte `429` bekleme filtresi düzeltmesi ve çevrimdışı kalan cihazların otomatik onarımı eklendi.
-• Kurumsal Lisans & Oturum Kalıcılığı: Donanım parmak izi V1→V2 otomatik veritabanı geçişi, `hwid_anchor.dat` koruması ve 180 günlük kayan token yenileme ile durduk yere lisans düşmesi / oturum atması tamamen engellendi.
-• Android Mobil APK (v1.0.0.1): Aynı Wi-Fi ağında Cloudflare beklemeden 0 ms otomatik LAN yedekli bağlanma, masaüstü HUD üzerinden kesilen/değiştirilen yetkilerin telefonda anlık uygulanması ve tek tıkla temiz oturum sonlandırma.
-• ESP32 Köprü Firmware (Super Mini, 0.42" OLED & DevKit v1.0.0.1): 7/24 kesintisiz OLED ekran, ESP32 dahili işlemci sıcaklığı (°C) telemetrisi, gömülü offline QR tarayıcı, WoL köprü kararlılığı ve USB FullFlash desteği.
-• Admin Paneli: Tek tıkla Hızlı Bağlan (`🖥️ Bağlan` / `🌐 Web`) ve tüm platformlara (`PC + Mobil + Tüm ESP32 + FullFlash`) tek tuşla zorunlu sürüm yayınlama.
+• Özel Kurumsal VDS Altyapısı (api.oktaybedel.com): Vercel ve üçüncü taraf bulut limitlerinden tamamen bağımsız, 7/24 yüksek hızlı özel sunucu geçidine geçiş yapıldı; Ed25519 lisans imzalama anahtarı yenilendi.
+• Skyhawk Enterprise Relay (relay.oktaybedel.com): Cloudflare Quick Tunnel (trycloudflare.com) 429 ve DNS düşme sorunlarını tamamen ortadan kaldıran özel VDS tünel rölesi devreye alındı (Cloudflare opsiyonel yedek olarak korundu).
+• Masaüstü, Mobil & ESP32 Tam Entegrasyon: Windows Setup, Android Mobil APK ve tüm ESP32 donanım köprüleri (Super Mini, 0.42" OLED ve DevKit) kurumsal VDS sunucusuna geçirildi.
+• Tek Tuşla Yönetim & Sağ Alt Kontrol HUD'u: Canlı izin kontrolü (Fare, Klavye, Dosya, Pano, Ses), Müdahaleyi Kes ve Admin Panelinden uzaktan tünel modu (Relay / Direct IP / Named / Quick) atama desteği eklendi.
